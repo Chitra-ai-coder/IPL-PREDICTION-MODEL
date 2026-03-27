@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IPL Predictor AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* Kept the Just Cricket Green & White theme */
+            --primary-bg: #0d2e13; 
+            --accent-main: #4caf50; 
+            --accent-white: #ffffff; 
+            /* Increased transparency on the glass background (0.65 -> 0.4) */
+            --glass-bg: rgba(13, 46, 19, 0.4); 
+            --glass-border: rgba(255, 255, 255, 0.25);
+            --text-light: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background-color: #000;
+            color: var(--text-light);
+            height: 200vh; 
+            overflow-x: hidden;
+            scrollbar-width: none; 
+        }
+        body::-webkit-scrollbar { display: none; }
+
+        /* --- 1. Fixed Background (Unblurs on Scroll) --- */
+        .bg-image {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            /* Made the dark green gradient overlay much more transparent */
+            background: linear-gradient(135deg, rgba(27, 94, 32, 0.45), rgba(0, 0, 0, 0.6)), url("{{ url_for('static', filename='cricket.png') }}") center/cover;
+            z-index: -1;
+            transform: scale(1.05); 
+            filter: blur(25px) brightness(0.5); 
+            will-change: filter, transform;
+        }
+
+        /* --- 2. Cinematic Hero Section --- */
+        .hero-section {
+            position: fixed;
+            top: 50%;
+            left: 50vw; 
+            transform: translate(-50%, -50%) scale(1.2);
+            width: 45vw;
+            min-width: 400px;
+            z-index: 10;
+            text-align: center;
+            will-change: transform, left;
+        }
+
+        .hero-title {
+            font-size: 6rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            line-height: 1;
+            text-shadow: 0 15px 40px rgba(0,0,0,0.9);
+            margin-bottom: 15px;
+        }
+
+        .hero-title span { color: var(--accent-main); }
+
+        .hero-subtitle {
+            font-size: 1.2rem;
+            color: #d1d1d1;
+            opacity: 0; 
+            transform: translateY(20px);
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        /* --- 3. Scroll Indicator Prompt --- */
+        .scroll-prompt {
+            position: fixed;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            z-index: 5;
+            animation: bounce 2s infinite;
+        }
+        
+        .scroll-prompt p {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            color: var(--accent-main);
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .mouse {
+            width: 24px; height: 40px;
+            border: 2px solid rgba(255,255,255,0.6);
+            border-radius: 15px; margin: 0 auto; position: relative;
+        }
+        .mouse::before {
+            content: ''; position: absolute;
+            top: 8px; left: 50%; transform: translateX(-50%);
+            width: 4px; height: 8px; background: #fff; border-radius: 2px;
+            animation: scrollWheel 1.5s infinite;
+        }
+
+        /* --- 4. The Glass Form Section --- */
+        .form-section {
+            position: fixed;
+            top: 50%;
+            right: 5vw;
+            transform: translate(150%, -50%); 
+            width: 42vw;
+            max-width: 600px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border);
+            border-radius: 30px;
+            padding: 40px;
+            opacity: 0;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.7), inset 0 2px 0 rgba(255,255,255,0.1);
+            z-index: 10;
+            will-change: transform, opacity;
+        }
+
+        /* --- 5. Typing + Combobox Styling --- */
+        .input-group { margin-bottom: 22px; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; color: #e0e0e0; text-transform: uppercase; letter-spacing: 1px; }
+
+        .combo-box { position: relative; width: 100%; }
+        .combo-input {
+            width: 100%; padding: 16px 20px; 
+            /* Made the input boxes slightly more transparent too */
+            background: rgba(0,0,0,0.35);
+            border: 1px solid rgba(255,255,255,0.2); border-radius: 12px;
+            color: #fff; font-size: 1.05rem; outline: none; transition: all 0.3s;
+        }
+        .combo-input::placeholder { color: #aaa; }
+        
+        .combo-input:focus {
+            border-color: var(--accent-main); background: rgba(76, 175, 80, 0.1);
+            box-shadow: 0 0 15px rgba(76, 175, 80, 0.4);
+        }
+
+        .combo-arrow { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); color: #fff; pointer-events: none; font-size: 0.8rem; }
+
+        .combo-list {
+            position: absolute; top: calc(100% + 5px); left: 0; width: 100%; max-height: 220px; overflow-y: auto;
+            /* Added glass blur to the dropdown list */
+            background: rgba(13, 46, 19, 0.9); backdrop-filter: blur(10px);
+            border: 1px solid var(--accent-main); border-radius: 12px;
+            z-index: 1000; list-style: none; display: none; box-shadow: 0 15px 30px rgba(0,0,0,0.8);
+        }
+        .combo-list li { padding: 14px 20px; cursor: pointer; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.05); transition: background 0.2s; }
+        
+        .combo-list li:hover { background: var(--accent-main); color: #fff; font-weight: 700; }
+        
+        .combo-box.open .combo-list { display: block; animation: dropIn 0.2s ease-out; }
+
+        .row { display: flex; gap: 15px; }
+        .row .input-group { flex: 1; }
+
+        .submit-btn {
+            width: 100%; padding: 20px; margin-top: 15px; background: var(--accent-white); color: #0d2e13;
+            border: none; border-radius: 15px; font-size: 1.2rem; font-weight: 800; text-transform: uppercase;
+            cursor: pointer; transition: all 0.3s; box-shadow: 0 10px 25px rgba(255, 255, 255, 0.2);
+        }
+        .submit-btn:hover { 
+            transform: translateY(-3px); 
+            background: var(--accent-main); 
+            color: #fff; 
+            box-shadow: 0 15px 35px rgba(76, 175, 80, 0.5); 
+        }
+
+        /* --- 6. The Bigger, More Transparent Result Modal --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0,0,0,0.7); backdrop-filter: blur(10px);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 200; opacity: 0; pointer-events: none; transition: opacity 0.4s;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: all; }
+
+        .modal-card {
+            /* Increased transparency and added blur */
+            background: linear-gradient(145deg, rgba(27, 94, 32, 0.6), rgba(10, 30, 12, 0.7));
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--accent-main); 
+            border-radius: 40px; 
+            /* Significantly increased padding and max-width */
+            padding: 60px 80px; 
+            width: 90%; 
+            max-width: 800px; 
+            text-align: center; 
+            transform: scale(0.8) translateY(30px); transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 30px 80px rgba(0,0,0,0.8), inset 0 2px 0 rgba(255,255,255,0.2);
+        }
+        .modal-overlay.active .modal-card { transform: scale(1) translateY(0); }
+
+        /* Scaled up the winner name */
+        .winner-name { 
+            font-size: 4.5rem; 
+            font-weight: 900; 
+            color: #fff; 
+            margin: 20px 0 45px 0; 
+            line-height: 1.1; 
+            text-shadow: 0 10px 25px rgba(0,0,0,0.6); 
+        }
+        
+        /* Scaled up the progress bars and text */
+        .prob-header { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 12px; font-size: 1.3rem; color: #fff; }
+        .prob-bar-bg { width: 100%; height: 20px; background: rgba(0,0,0,0.4); border-radius: 12px; margin-bottom: 30px; box-shadow: inset 0 2px 6px rgba(0,0,0,0.6); overflow: hidden; }
+        .prob-bar-fill { height: 100%; width: 0%; border-radius: 12px; transition: width 1.2s cubic-bezier(0.16, 1, 0.3, 1) 0.3s; }
+        
+        .fill-t1 { background: linear-gradient(90deg, #4caf50, #81c784); box-shadow: 0 0 15px rgba(76, 175, 80, 0.6); }
+        .fill-t2 { background: linear-gradient(90deg, #ffffff, #e0e0e0); box-shadow: 0 0 15px rgba(255, 255, 255, 0.4); }
+
+        .close-btn { 
+            background: transparent; color: #fff; border: 2px solid rgba(255,255,255,0.4); 
+            padding: 15px 45px; border-radius: 50px; cursor: pointer; transition: 0.3s; 
+            margin-top: 25px; font-weight: 600; font-size: 1.1rem;
+        }
+        .close-btn:hover { border-color: #fff; background: rgba(255,255,255,0.15); transform: translateY(-2px); }
+
+        /* Keyframes */
+        @keyframes dropIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes bounce { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(10px); } }
+        @keyframes scrollWheel { 0% { top: 8px; opacity: 1; } 100% { top: 20px; opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div class="bg-image" id="bg-layer"></div>
+
+<div class="scroll-prompt" id="scroll-prompt">
+    <p>Scroll to Initialize</p>
+    <div class="mouse"></div>
+</div>
+
+<div class="hero-section" id="hero-panel">
+    <h1 class="hero-title">IPL<br><span>Predictor</span></h1>
+    <p class="hero-subtitle" id="hero-sub">Scroll down to configure match parameters. Our neural network will project today's champion based on historical data.</p>
+</div>
+
+<div class="form-section" id="form-panel">
+    <form id="predictForm">
+        <div class="input-group">
+            <label>Home Team</label>
+            <div class="combo-box" id="combo-team1">
+                <input type="text" class="combo-input" id="input-team1" placeholder="Type to search..." autocomplete="off" required>
+                <span class="combo-arrow">▼</span>
+                <ul class="combo-list">
+                    {% for idx, team in teams.items() %}
+                        <li>{{ team }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label>Away Team</label>
+            <div class="combo-box" id="combo-team2">
+                <input type="text" class="combo-input" id="input-team2" placeholder="Type to search..." autocomplete="off" required>
+                <span class="combo-arrow">▼</span>
+                <ul class="combo-list">
+                    {% for idx, team in teams.items() %}
+                        <li>{{ team }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="input-group">
+                <label>Toss Winner</label>
+                <div class="combo-box" id="combo-toss">
+                    <input type="text" class="combo-input" id="input-toss" placeholder="Select..." autocomplete="off" required>
+                    <span class="combo-arrow">▼</span>
+                    <ul class="combo-list" id="toss-list"></ul>
+                </div>
+            </div>
+            <div class="input-group">
+                <label>Decision</label>
+                <div class="combo-box" id="combo-decision">
+                    <input type="text" class="combo-input" id="input-decision" placeholder="Select..." value="Bat" autocomplete="off" required>
+                    <span class="combo-arrow">▼</span>
+                    <ul class="combo-list">
+                        <li>Bat</li>
+                        <li>Field</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label>Stadium Venue</label>
+            <div class="combo-box" id="combo-venue">
+                <input type="text" class="combo-input" id="input-venue" placeholder="Search stadium..." autocomplete="off" required>
+                <span class="combo-arrow">▼</span>
+                <ul class="combo-list">
+                    {% for idx, venue in venues.items() %}
+                        <li>{{ venue }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+        <button type="submit" class="submit-btn" id="submitBtn">Analyze Match</button>
+    </form>
+</div>
+
+<div class="modal-overlay" id="resultModal">
+    <div class="modal-card">
+        <div style="color:var(--accent-main); letter-spacing:4px; text-transform:uppercase; font-size:1.1rem; font-weight:800;">Predicted Champion</div>
+        <div class="winner-name" id="res-winner">--</div>
+
+        <div class="prob-header"><span id="res-t1-name">Team 1</span><span id="res-t1-val" style="color:var(--accent-main);">0%</span></div>
+        <div class="prob-bar-bg"><div class="prob-bar-fill fill-t1" id="res-t1-bar"></div></div>
+
+        <div class="prob-header"><span id="res-t2-name">Team 2</span><span id="res-t2-val" style="color:#ffffff;">0%</span></div>
+        <div class="prob-bar-bg"><div class="prob-bar-fill fill-t2" id="res-t2-bar"></div></div>
+
+        <button type="button" class="close-btn" onclick="closeModal()">Close & Restart</button>
+    </div>
+</div>
+
+<script>
+    // --- 1. CORE SCROLL ENGINE ---
+    const bgLayer = document.getElementById('bg-layer');
+    const heroPanel = document.getElementById('hero-panel');
+    const heroSub = document.getElementById('hero-sub');
+    const formPanel = document.getElementById('form-panel');
+    const scrollPrompt = document.getElementById('scroll-prompt');
+
+    window.addEventListener('scroll', () => {
+        let progress = Math.min(window.scrollY / window.innerHeight, 1);
+
+        let blurAmount = 25 - (progress * 25);
+        let brightness = 0.5 + (progress * 0.5); // Adjusted starting brightness to keep transparency clearer
+        bgLayer.style.filter = `blur(${blurAmount}px) brightness(${brightness})`;
+
+        let leftPos = 50 - (45 * progress);
+        let xTrans = -50 + (50 * progress);
+        let scale = 1.2 - (0.35 * progress);
+        
+        heroPanel.style.left = `${leftPos}vw`;
+        heroPanel.style.transform = `translate(${xTrans}%, -50%) scale(${scale})`;
+        
+        heroSub.style.opacity = progress;
+        heroSub.style.transform = `translateY(${20 - (20 * progress)}px)`;
+
+        let formX = 150 - (150 * progress);
+        formPanel.style.transform = `translate(${formX}%, -50%)`;
+        formPanel.style.opacity = progress;
+
+        scrollPrompt.style.opacity = 1 - (progress * 2);
+    });
+
+    // --- 2. Custom Typing Selection (Combobox) Logic ---
+    function setupComboBox(comboId) {
+        const combo = document.getElementById(comboId);
+        const input = combo.querySelector('.combo-input');
+        const items = combo.querySelectorAll('.combo-list li');
+
+        input.addEventListener('click', () => { closeAllCombos(); combo.classList.add('open'); });
+
+        input.addEventListener('input', () => {
+            combo.classList.add('open');
+            const filter = input.value.toLowerCase();
+            combo.querySelectorAll('li').forEach(item => {
+                item.style.display = item.innerText.toLowerCase().includes(filter) ? 'block' : 'none';
+            });
+        });
+
+        combo.querySelectorAll('li').forEach(item => {
+            item.addEventListener('mousedown', (e) => {
+                e.preventDefault(); 
+                input.value = item.innerText;
+                combo.classList.remove('open');
+                input.dispatchEvent(new Event('change'));
+            });
+        });
+    }
+
+    function closeAllCombos() { document.querySelectorAll('.combo-box').forEach(c => c.classList.remove('open')); }
+    document.addEventListener('click', (e) => { if (!e.target.closest('.combo-box')) closeAllCombos(); });
+
+    setupComboBox('combo-team1');
+    setupComboBox('combo-team2');
+    setupComboBox('combo-decision');
+    setupComboBox('combo-venue');
+
+    // --- 3. Dynamic Toss Logic ---
+    const t1Input = document.getElementById('input-team1');
+    const t2Input = document.getElementById('input-team2');
+    const tossList = document.getElementById('toss-list');
+    const tossInput = document.getElementById('input-toss');
+    const tossCombo = document.getElementById('combo-toss');
+
+    function updateTossDropdown() {
+        tossList.innerHTML = ''; 
+        [t1Input.value, t2Input.value].forEach(team => {
+            if (team) {
+                const li = document.createElement('li');
+                li.innerText = team;
+                li.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    tossInput.value = team;
+                    tossCombo.classList.remove('open');
+                });
+                tossList.appendChild(li);
+            }
+        });
+
+        if (tossInput.value !== t1Input.value && tossInput.value !== t2Input.value) {
+            tossInput.value = '';
+        }
+        
+        tossInput.onclick = () => { closeAllCombos(); tossCombo.classList.add('open'); };
+    }
+
+    t1Input.addEventListener('change', updateTossDropdown);
+    t2Input.addEventListener('change', updateTossDropdown);
+
+    // --- 4. Submit & Prediction Logic ---
+    document.getElementById('predictForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        if (t1Input.value === t2Input.value) { alert("Please select two different teams!"); return; }
+        if (!tossInput.value) { alert("Please select a toss winner!"); return; }
+
+        const btn = document.getElementById('submitBtn');
+        btn.innerHTML = 'Analyzing Database...';
+        btn.style.pointerEvents = 'none';
+
+        const data = {
+            team1: t1Input.value, team2: t2Input.value,
+            toss_winner: tossInput.value,
+            toss_decision: document.getElementById('input-decision').value,
+            venue: document.getElementById('input-venue').value
+        };
+
+        try {
+            const response = await fetch('/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            const resultData = await response.json();
+
+            document.getElementById('res-winner').innerText = resultData.predicted_winner;
+            document.getElementById('res-t1-name').innerText = resultData.team1;
+            document.getElementById('res-t1-val').innerText = resultData.prob_team1 + '%';
+            document.getElementById('res-t2-name').innerText = resultData.team2;
+            document.getElementById('res-t2-val').innerText = resultData.prob_team2 + '%';
+
+            document.getElementById('resultModal').classList.add('active');
+            setTimeout(() => {
+                document.getElementById('res-t1-bar').style.width = resultData.prob_team1 + '%';
+                document.getElementById('res-t2-bar').style.width = resultData.prob_team2 + '%';
+            }, 300);
+
+        } catch (err) { alert("Error connecting to server."); } 
+        finally { btn.innerHTML = 'Analyze Match'; btn.style.pointerEvents = 'auto'; }
+    });
+
+    function closeModal() {
+        document.getElementById('resultModal').classList.remove('active');
+        setTimeout(() => {
+            document.getElementById('res-t1-bar').style.width = '0%';
+            document.getElementById('res-t2-bar').style.width = '0%';
+        }, 400);
+    }
+</script>
+
+</body>
+</html>
